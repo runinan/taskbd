@@ -20,7 +20,7 @@ interface TaskFormData {
 export function useTasks(departments: Department[]) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
-  const { userRole } = useAuth();
+  const { userRole, user } = useAuth();
 
   const fetchTasks = async () => {
     const { data, error } = await supabase
@@ -94,6 +94,7 @@ export function useTasks(departments: Department[]) {
       end_time: string;
       status: 'pending' | 'completed' | 'rejected';
       recurrence: 'none' | 'daily' | 'weekly' | 'monthly';
+      created_by: string | null;
     }> = [];
 
     if (data.recurrence === 'none') {
@@ -105,6 +106,7 @@ export function useTasks(departments: Department[]) {
         end_time: endDateTime.toISOString(),
         status: 'pending',
         recurrence: data.recurrence,
+        created_by: user?.id || null,
       });
     } else {
       // Use recurrence_end_date for the range
@@ -125,6 +127,7 @@ export function useTasks(departments: Department[]) {
           end_time: new Date(currentEnd).toISOString(),
           status: 'pending',
           recurrence: data.recurrence,
+          created_by: user?.id || null,
         });
 
         switch (data.recurrence) {
@@ -204,6 +207,7 @@ export function useTasks(departments: Department[]) {
         end_time: string;
         status: 'pending' | 'completed' | 'rejected';
         recurrence: 'none' | 'daily' | 'weekly' | 'monthly';
+        created_by: string | null;
       }> = [];
 
       let currentStart = new Date(startDateTime);
@@ -219,6 +223,7 @@ export function useTasks(departments: Department[]) {
           end_time: new Date(currentEnd).toISOString(),
           status: 'pending',
           recurrence: data.recurrence,
+          created_by: user?.id || null,
         });
 
         switch (data.recurrence) {
@@ -243,6 +248,22 @@ export function useTasks(departments: Department[]) {
 
       toast.success(`${tasksToInsert.length} recurring task${tasksToInsert.length > 1 ? 's' : ''} updated`);
       return true;
+    } else if (originalTask && originalTask.recurrence !== 'none' && data.recurrence === 'none') {
+      // Switching from Recurring to Non-Recurring
+      // User wants to keep past tasks but delete future recurrences
+      const { error: deleteError } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('name', originalTask.name)
+        .eq('department_id', originalTask.department_id)
+        .eq('recurrence', originalTask.recurrence)
+        .gt('start_time', startDateTime.toISOString()) // Delete tasks starting AFTER this one
+        .neq('id', taskId); // Don't delete the task being edited
+
+      if (deleteError) {
+        toast.error('Failed to cleanup future recurring tasks');
+        return false;
+      }
     }
 
     // Non-recurring task: just update the single task

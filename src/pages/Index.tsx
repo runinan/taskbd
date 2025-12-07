@@ -153,6 +153,7 @@ export default function Index() {
       <MobileNav activeTab={activeTab} onTabChange={setActiveTab} />
 
       <TaskFormDialog
+        key={editingTask ? editingTask.id : 'new-task'}
         open={isTaskDialogOpen}
         onOpenChange={(open) => {
           setIsTaskDialogOpen(open);

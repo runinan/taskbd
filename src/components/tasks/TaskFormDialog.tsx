@@ -71,55 +71,48 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, allTasks
 
   // Reset form when dialog opens or task changes
   useEffect(() => {
-    // Calculate recurrence end date from related tasks
-    const calcRecurrenceEndDate = (): Date | undefined => {
-      if (!task || task.recurrence === 'none' || allTasks.length === 0) return undefined;
+    if (open) {
+      if (task) {
+        // Calculate recursence end date
+        const getRecurrenceEnd = () => {
+          if (task.recurrence === 'none' || allTasks.length === 0) return undefined;
+          const relatedTasks = allTasks.filter(t =>
+            t.name === task.name &&
+            t.department_id === task.department_id &&
+            t.recurrence === task.recurrence
+          );
+          if (relatedTasks.length === 0) return undefined;
+          const lastTask = relatedTasks.reduce((latest, t) =>
+            new Date(t.start_time) > new Date(latest.start_time) ? t : latest
+          );
+          return new Date(lastTask.start_time);
+        };
 
-      const relatedTasks = allTasks.filter(t =>
-        t.name === task.name &&
-        t.department_id === task.department_id &&
-        t.recurrence === task.recurrence
-      );
-
-      if (relatedTasks.length === 0) return undefined;
-
-      const lastTask = relatedTasks.reduce((latest, t) =>
-        new Date(t.start_time) > new Date(latest.start_time) ? t : latest
-      );
-
-      return new Date(lastTask.start_time);
-    };
-
-    // Only update if dialog is open
-    if (!open) return;
-
-    // Set form data based on whether we're editing or creating
-    if (task) {
-      // Editing existing task
-      setFormData({
-        name: task.name,
-        description: task.description || '',
-        department_id: task.department_id,
-        start_date: new Date(task.start_time),
-        start_time: format(new Date(task.start_time), 'HH:mm'),
-        end_date: new Date(task.end_time),
-        end_time: format(new Date(task.end_time), 'HH:mm'),
-        recurrence: task.recurrence,
-        recurrence_end_date: calcRecurrenceEndDate(),
-      });
-    } else {
-      // Creating new task - reset to defaults
-      setFormData({
-        name: '',
-        description: '',
-        department_id: '',
-        start_date: new Date(),
-        start_time: '09:00',
-        end_date: new Date(),
-        end_time: '10:00',
-        recurrence: 'none',
-        recurrence_end_date: undefined,
-      });
+        setFormData({
+          name: task.name,
+          description: task.description || '',
+          department_id: task.department_id,
+          start_date: new Date(task.start_time),
+          start_time: format(new Date(task.start_time), 'HH:mm'),
+          end_date: new Date(task.end_time),
+          end_time: format(new Date(task.end_time), 'HH:mm'),
+          recurrence: task.recurrence,
+          recurrence_end_date: getRecurrenceEnd(),
+        });
+      } else {
+        // Reset to default for new task
+        setFormData({
+          name: '',
+          description: '',
+          department_id: '',
+          start_date: new Date(),
+          start_time: '09:00',
+          end_date: new Date(),
+          end_time: '10:00',
+          recurrence: 'none',
+          recurrence_end_date: undefined,
+        });
+      }
     }
   }, [open, task, allTasks]);
 
