@@ -17,7 +17,7 @@ export default function Index() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
-  
+
   const { user, userRole, signOut } = useAuth();
   const { departments, loading: deptLoading, addDepartment, deleteDepartment } = useDepartments();
   const { tasks, loading: taskLoading, createTask, updateTask, updateTaskStatus, deleteTask } = useTasks(departments);
@@ -101,21 +101,21 @@ export default function Index() {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <DesktopSidebar 
-        activeTab={activeTab} 
-        onTabChange={setActiveTab} 
+      <DesktopSidebar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
         userRole={userRole || 'viewer'}
         onLogout={handleLogout}
       />
-      
+
       <main className="flex-1 flex flex-col min-w-0">
         <Header title={getPageTitle()} userRole={userRole || 'viewer'} />
-        
+
         <div className="flex-1 p-4 md:p-6 overflow-auto">
           {activeTab === 'dashboard' && (
             <Dashboard stats={stats} tasks={tasks} departmentData={departmentData} />
           )}
-          
+
           {activeTab === 'tasks' && (
             <TaskList
               tasks={tasks}
@@ -129,7 +129,7 @@ export default function Index() {
               }}
             />
           )}
-          
+
           {activeTab === 'departments' && (
             <DepartmentList
               departments={departments}
@@ -139,7 +139,7 @@ export default function Index() {
               isAdmin={isAdmin}
             />
           )}
-          
+
           {activeTab === 'settings' && (
             <SettingsPanel
               userEmail={user?.email || ''}
@@ -160,6 +160,7 @@ export default function Index() {
         }}
         departments={departments}
         task={editingTask}
+        allTasks={tasks}
         onSubmit={handleTaskSubmit}
       />
     </div>

@@ -1,5 +1,4 @@
-import { Bell, CheckSquare, Menu } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { CheckSquare } from "lucide-react";
 
 interface HeaderProps {
   title: string;
@@ -21,16 +20,10 @@ export function Header({ title, userRole = 'admin' }: HeaderProps) {
         {/* Desktop Title */}
         <h1 className="hidden md:block text-xl font-semibold text-foreground">{title}</h1>
 
-        {/* Actions */}
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="relative">
-            <Bell className="h-5 w-5" />
-            <span className="absolute top-2 right-2 w-2 h-2 bg-accent rounded-full" />
-          </Button>
-          <div className="hidden md:flex items-center gap-2 ml-2 px-3 py-1.5 bg-secondary rounded-full">
-            <div className="w-2 h-2 rounded-full bg-success" />
-            <span className="text-xs font-medium text-secondary-foreground capitalize">{userRole}</span>
-          </div>
+        {/* Role Badge */}
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-secondary rounded-full">
+          <div className="w-2 h-2 rounded-full bg-success" />
+          <span className="text-xs font-medium text-secondary-foreground capitalize">{userRole}</span>
         </div>
       </div>
     </header>

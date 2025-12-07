@@ -1,6 +1,17 @@
+import { useState } from "react";
 import { Bell, Shield, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface SettingsPanelProps {
   userEmail?: string;
@@ -9,6 +20,13 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ userEmail = 'user@example.com', userRole = 'admin', onLogout }: SettingsPanelProps) {
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  const handleLogout = () => {
+    setShowLogoutConfirm(false);
+    onLogout?.();
+  };
+
   return (
     <div className="space-y-6 pb-20 md:pb-6">
       {/* Profile Section */}
@@ -47,10 +65,28 @@ export function SettingsPanel({ userEmail = 'user@example.com', userRole = 'admi
       </div>
 
       {/* Sign Out */}
-      <Button variant="destructive" className="w-full" onClick={onLogout}>
+      <Button variant="destructive" className="w-full" onClick={() => setShowLogoutConfirm(true)}>
         <LogOut className="h-4 w-4 mr-2" />
         Sign Out
       </Button>
+
+      {/* Logout Confirmation Dialog */}
+      <AlertDialog open={showLogoutConfirm} onOpenChange={setShowLogoutConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Sign Out</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to sign out of your account?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleLogout} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Sign Out
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Version */}
       <p className="text-center text-xs text-muted-foreground">

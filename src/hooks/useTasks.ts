@@ -14,6 +14,7 @@ interface TaskFormData {
   end_date: Date;
   end_time: string;
   recurrence: RecurrenceType;
+  recurrence_end_date?: Date;
 }
 
 export function useTasks(departments: Department[]) {
@@ -82,6 +83,9 @@ export function useTasks(departments: Department[]) {
       return false;
     }
 
+    // Calculate task duration in minutes (for individual task time span)
+    const durationMs = endDateTime.getTime() - startDateTime.getTime();
+
     const tasksToInsert: Array<{
       name: string;
       description: string;
@@ -103,12 +107,16 @@ export function useTasks(departments: Department[]) {
         recurrence: data.recurrence,
       });
     } else {
-      let currentStart = new Date(startDateTime);
-      let currentEnd = new Date(endDateTime);
-      const rangeEnd = new Date(data.end_date);
+      // Use recurrence_end_date for the range
+      const rangeEnd = data.recurrence_end_date ? new Date(data.recurrence_end_date) : new Date(data.end_date);
       rangeEnd.setHours(23, 59, 59);
 
+      let currentStart = new Date(startDateTime);
+
       while (currentStart <= rangeEnd) {
+        // Calculate end time based on duration from original task
+        const currentEnd = new Date(currentStart.getTime() + durationMs);
+
         tasksToInsert.push({
           name: data.name,
           description: data.description,
@@ -122,15 +130,12 @@ export function useTasks(departments: Department[]) {
         switch (data.recurrence) {
           case 'daily':
             currentStart = addDays(currentStart, 1);
-            currentEnd = addDays(currentEnd, 1);
             break;
           case 'weekly':
             currentStart = addWeeks(currentStart, 1);
-            currentEnd = addWeeks(currentEnd, 1);
             break;
           case 'monthly':
             currentStart = addMonths(currentStart, 1);
-            currentEnd = addMonths(currentEnd, 1);
             break;
         }
       }
@@ -166,6 +171,81 @@ export function useTasks(departments: Department[]) {
       return false;
     }
 
+    // Get the original task to check if it was recurring
+    const originalTask = tasks.find(t => t.id === taskId);
+
+    // If this is a recurring task, delete all related recurring tasks and recreate
+    if (data.recurrence !== 'none' && data.recurrence_end_date) {
+      // Delete all tasks with same name, department, and recurrence type
+      if (originalTask) {
+        const { error: deleteError } = await supabase
+          .from('tasks')
+          .delete()
+          .eq('name', originalTask.name)
+          .eq('department_id', originalTask.department_id)
+          .eq('recurrence', originalTask.recurrence);
+
+        if (deleteError) {
+          toast.error('Failed to update recurring tasks');
+          return false;
+        }
+      }
+
+      // Create new recurring tasks
+      const durationMs = endDateTime.getTime() - startDateTime.getTime();
+      const rangeEnd = new Date(data.recurrence_end_date);
+      rangeEnd.setHours(23, 59, 59);
+
+      const tasksToInsert: Array<{
+        name: string;
+        description: string;
+        department_id: string;
+        start_time: string;
+        end_time: string;
+        status: 'pending' | 'completed' | 'rejected';
+        recurrence: 'none' | 'daily' | 'weekly' | 'monthly';
+      }> = [];
+
+      let currentStart = new Date(startDateTime);
+
+      while (currentStart <= rangeEnd) {
+        const currentEnd = new Date(currentStart.getTime() + durationMs);
+
+        tasksToInsert.push({
+          name: data.name,
+          description: data.description,
+          department_id: data.department_id,
+          start_time: new Date(currentStart).toISOString(),
+          end_time: new Date(currentEnd).toISOString(),
+          status: 'pending',
+          recurrence: data.recurrence,
+        });
+
+        switch (data.recurrence) {
+          case 'daily':
+            currentStart = addDays(currentStart, 1);
+            break;
+          case 'weekly':
+            currentStart = addWeeks(currentStart, 1);
+            break;
+          case 'monthly':
+            currentStart = addMonths(currentStart, 1);
+            break;
+        }
+      }
+
+      const { error } = await supabase.from('tasks').insert(tasksToInsert);
+
+      if (error) {
+        toast.error('Failed to update recurring tasks');
+        return false;
+      }
+
+      toast.success(`${tasksToInsert.length} recurring task${tasksToInsert.length > 1 ? 's' : ''} updated`);
+      return true;
+    }
+
+    // Non-recurring task: just update the single task
     const { error } = await supabase
       .from('tasks')
       .update({

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { format } from "date-fns";
-import { CalendarIcon, Clock } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,16 +9,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { TimePicker } from "@/components/ui/time-picker";
 import { cn } from "@/lib/utils";
 import { Department, RecurrenceType, Task } from "@/types";
-
-interface TaskFormDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  departments: Department[];
-  task?: Task | null;
-  onSubmit: (data: TaskFormData) => void;
-}
+import { toast } from "sonner";
 
 export interface TaskFormData {
   name: string;
@@ -29,9 +23,40 @@ export interface TaskFormData {
   end_date: Date;
   end_time: string;
   recurrence: RecurrenceType;
+  recurrence_end_date?: Date;
 }
 
-export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit }: TaskFormDialogProps) {
+interface TaskFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  departments: Department[];
+  task?: Task | null;
+  allTasks?: Task[]; // For calculating recurrence end date when editing
+  onSubmit: (data: TaskFormData) => void;
+}
+
+export function TaskFormDialog({ open, onOpenChange, departments, task, allTasks = [], onSubmit }: TaskFormDialogProps) {
+  // Calculate recurrence end date from related tasks when editing
+  const getRecurrenceEndDate = (): Date | undefined => {
+    if (!task || task.recurrence === 'none' || allTasks.length === 0) return undefined;
+
+    // Find all tasks with same name, department, and recurrence
+    const relatedTasks = allTasks.filter(t =>
+      t.name === task.name &&
+      t.department_id === task.department_id &&
+      t.recurrence === task.recurrence
+    );
+
+    if (relatedTasks.length === 0) return undefined;
+
+    // Get the latest task start date
+    const lastTask = relatedTasks.reduce((latest, t) =>
+      new Date(t.start_time) > new Date(latest.start_time) ? t : latest
+    );
+
+    return new Date(lastTask.start_time);
+  };
+
   const [formData, setFormData] = useState<TaskFormData>({
     name: task?.name || '',
     description: task?.description || '',
@@ -41,10 +66,71 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
     end_date: task ? new Date(task.end_time) : new Date(),
     end_time: task ? format(new Date(task.end_time), 'HH:mm') : '10:00',
     recurrence: task?.recurrence || 'none',
+    recurrence_end_date: getRecurrenceEndDate(),
   });
+
+  // Reset form when dialog opens or task changes
+  useEffect(() => {
+    // Calculate recurrence end date from related tasks
+    const calcRecurrenceEndDate = (): Date | undefined => {
+      if (!task || task.recurrence === 'none' || allTasks.length === 0) return undefined;
+
+      const relatedTasks = allTasks.filter(t =>
+        t.name === task.name &&
+        t.department_id === task.department_id &&
+        t.recurrence === task.recurrence
+      );
+
+      if (relatedTasks.length === 0) return undefined;
+
+      const lastTask = relatedTasks.reduce((latest, t) =>
+        new Date(t.start_time) > new Date(latest.start_time) ? t : latest
+      );
+
+      return new Date(lastTask.start_time);
+    };
+
+    // Only update if dialog is open
+    if (!open) return;
+
+    // Set form data based on whether we're editing or creating
+    if (task) {
+      // Editing existing task
+      setFormData({
+        name: task.name,
+        description: task.description || '',
+        department_id: task.department_id,
+        start_date: new Date(task.start_time),
+        start_time: format(new Date(task.start_time), 'HH:mm'),
+        end_date: new Date(task.end_time),
+        end_time: format(new Date(task.end_time), 'HH:mm'),
+        recurrence: task.recurrence,
+        recurrence_end_date: calcRecurrenceEndDate(),
+      });
+    } else {
+      // Creating new task - reset to defaults
+      setFormData({
+        name: '',
+        description: '',
+        department_id: '',
+        start_date: new Date(),
+        start_time: '09:00',
+        end_date: new Date(),
+        end_time: '10:00',
+        recurrence: 'none',
+        recurrence_end_date: undefined,
+      });
+    }
+  }, [open, task, allTasks]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Validate recurrence end date
+    if (formData.recurrence !== 'none' && !formData.recurrence_end_date) {
+      toast.error('Please select a recurrence end date');
+      return;
+    }
 
     // Validate dates/times
     const startDateTime = new Date(formData.start_date);
@@ -56,7 +142,16 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
     endDateTime.setHours(endHour, endMin, 0, 0);
 
     if (endDateTime <= startDateTime) {
-      return; // Parent will show proper error via toast
+      toast.error('End date/time must be after start date/time');
+      return;
+    }
+
+    // Validate recurrence end date is after start date
+    if (formData.recurrence !== 'none' && formData.recurrence_end_date) {
+      if (formData.recurrence_end_date < formData.start_date) {
+        toast.error('Recurrence end date must be after start date');
+        return;
+      }
     }
 
     onSubmit(formData);
@@ -115,12 +210,12 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
                   <Button
                     variant="outline"
                     className={cn(
-                      "w-full justify-start text-left font-normal",
+                      "w-full justify-start text-left font-normal text-sm overflow-hidden",
                       !formData.start_date && "text-muted-foreground"
                     )}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {formData.start_date ? format(formData.start_date, "PPP") : "Pick date"}
+                    <CalendarIcon className="mr-1.5 h-4 w-4 flex-shrink-0" />
+                    <span className="truncate">{formData.start_date ? format(formData.start_date, "MMM d, yyyy") : "Pick date"}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0 bg-popover" align="start">
@@ -135,18 +230,11 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
               </Popover>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="start_time">Start Time *</Label>
-              <div className="relative">
-                <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="start_time"
-                  type="time"
-                  value={formData.start_time}
-                  onChange={(e) => setFormData({ ...formData, start_time: e.target.value })}
-                  className="pl-10"
-                  required
-                />
-              </div>
+              <Label>Start Time *</Label>
+              <TimePicker
+                value={formData.start_time}
+                onChange={(time) => setFormData({ ...formData, start_time: time })}
+              />
             </div>
           </div>
 
@@ -158,12 +246,12 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
                   <Button
                     variant="outline"
                     className={cn(
-                      "w-full justify-start text-left font-normal",
+                      "w-full justify-start text-left font-normal text-sm overflow-hidden",
                       !formData.end_date && "text-muted-foreground"
                     )}
                   >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {formData.end_date ? format(formData.end_date, "PPP") : "Pick date"}
+                    <CalendarIcon className="mr-1.5 h-4 w-4 flex-shrink-0" />
+                    <span className="truncate">{formData.end_date ? format(formData.end_date, "MMM d, yyyy") : "Pick date"}</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0 bg-popover" align="start">
@@ -178,18 +266,11 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
               </Popover>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="end_time">End Time *</Label>
-              <div className="relative">
-                <Clock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  id="end_time"
-                  type="time"
-                  value={formData.end_time}
-                  onChange={(e) => setFormData({ ...formData, end_time: e.target.value })}
-                  className="pl-10"
-                  required
-                />
-              </div>
+              <Label>End Time *</Label>
+              <TimePicker
+                value={formData.end_time}
+                onChange={(time) => setFormData({ ...formData, end_time: time })}
+              />
             </div>
           </div>
 
@@ -198,7 +279,11 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
             <Label>Recurrence</Label>
             <Select
               value={formData.recurrence}
-              onValueChange={(value) => setFormData({ ...formData, recurrence: value as RecurrenceType })}
+              onValueChange={(value) => setFormData({
+                ...formData,
+                recurrence: value as RecurrenceType,
+                recurrence_end_date: value === 'none' ? undefined : formData.recurrence_end_date
+              })}
             >
               <SelectTrigger className="bg-background">
                 <SelectValue />
@@ -211,6 +296,44 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
               </SelectContent>
             </Select>
           </div>
+
+          {/* Recurrence End Date - Only show when recurrence is selected */}
+          {formData.recurrence !== 'none' && (
+            <div className="space-y-2">
+              <Label>Recurrence End Date *</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      "w-full justify-start text-left font-normal text-sm overflow-hidden",
+                      !formData.recurrence_end_date && "text-muted-foreground border-warning"
+                    )}
+                  >
+                    <CalendarIcon className="mr-1.5 h-4 w-4 flex-shrink-0" />
+                    <span className="truncate">
+                      {formData.recurrence_end_date
+                        ? format(formData.recurrence_end_date, "MMM d, yyyy")
+                        : "Select when recurrence ends"}
+                    </span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-popover" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={formData.recurrence_end_date}
+                    onSelect={(date) => date && setFormData({ ...formData, recurrence_end_date: date })}
+                    disabled={(date) => date < formData.start_date}
+                    initialFocus
+                    className="pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+              <p className="text-xs text-muted-foreground">
+                Tasks will repeat {formData.recurrence} until this date
+              </p>
+            </div>
+          )}
 
           {/* Description */}
           <div className="space-y-2">
@@ -238,3 +361,4 @@ export function TaskFormDialog({ open, onOpenChange, departments, task, onSubmit
     </Dialog>
   );
 }
+
